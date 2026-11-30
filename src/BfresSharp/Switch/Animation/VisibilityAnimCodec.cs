@@ -7,8 +7,10 @@ namespace BfresSharp.Switch.Animation;
 /// <summary>Reads and writes bone visibility animations in the Switch layout.</summary>
 /// <remarks>
 /// The header is 96 bytes in version 9 and later and 104 before. It holds the name and path, an unused bound model
-/// pointer, pointers to the bind indices, curves, base data and names, the user data, the two spare words, the frame
-/// count, the name and curve counts and the baked size. The base data is one bit a name, packed 32 to a word.
+/// pointer, pointers to the bind indices, curves, base data and names, the user data and then sixteen bytes of counts.
+/// Before version 9 those are the flags, the user data count, the frame count, the name and curve counts and the baked
+/// size; from version 9 the 16 bit frame count, the user data count, the baked size, the name and curve counts and a
+/// spare word. The base data is one bit a name, packed 32 to a word.
 /// </remarks>
 public static class VisibilityAnimCodec
 {
@@ -26,9 +28,9 @@ public static class VisibilityAnimCodec
             Path = reader.String(fields + 8) ?? "",
             Flags = view.U16(modern ? at + 4 : counts),
             Pad = modern ? view.U16(at + 6) : (ushort)0,
-            Spare = modern ? view.U16(counts) : (ushort)0,
-            FrameCount = view.I32(counts + 4),
-            BakedSize = view.U32(counts + 12),
+            Spare = modern ? view.U16(counts + 12) : (ushort)0,
+            FrameCount = modern ? view.U16(counts) : view.I32(counts + 4),
+            BakedSize = view.U32(counts + (modern ? 4 : 12)),
         };
         int names = view.U16(counts + 8);
         int curves = view.U16(counts + 10);
@@ -54,8 +56,9 @@ public static class VisibilityAnimCodec
         writer.StringPointer(anim.Path);
         writer.Unlisted();
         var slots = new Slots(writer.Pointer(), writer.Pointer(), writer.Pointer(), writer.Pointer(), writer.Pointer(), writer.Pointer());
-        writer.Out.U16(modern ? anim.Spare : anim.Flags).U16((ushort)anim.UserData.Count).U32((uint)anim.FrameCount)
-            .U16((ushort)anim.Names.Count).U16((ushort)anim.Curves.Count).U32(anim.BakedSize);
+        writer.Out.U16(modern ? checked((ushort)anim.FrameCount) : anim.Flags).U16((ushort)anim.UserData.Count)
+            .U32(modern ? anim.BakedSize : (uint)anim.FrameCount)
+            .U16((ushort)anim.Names.Count).U16((ushort)anim.Curves.Count).U32(modern ? anim.Spare : anim.BakedSize);
         return slots;
     }
 

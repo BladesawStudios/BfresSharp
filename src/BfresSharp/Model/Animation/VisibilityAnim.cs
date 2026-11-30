@@ -2,8 +2,8 @@ namespace BfresSharp.Model.Animation;
 
 /// <summary>An FBVS section: the animation of bone visibility, one flag and one name per animated bone.</summary>
 /// <remarks>
-/// <see cref="BaseData"/> holds the visibility each named bone starts with, and <see cref="Curves"/> animate it. The two
-/// spare words of the header are kept as read so the section writes back unchanged.
+/// <see cref="BaseData"/> holds the visibility each named bone starts with, and <see cref="Curves"/> animate it. The
+/// header's spare words are kept as read so the section writes back unchanged.
 /// </remarks>
 public sealed class VisibilityAnim
 {
