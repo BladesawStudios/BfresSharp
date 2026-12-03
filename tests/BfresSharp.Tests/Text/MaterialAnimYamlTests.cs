@@ -167,7 +167,16 @@ public sealed class MaterialAnimYamlTests(ITestOutputHelper output)
                 }
 
                 if (file.MaterialAnims.Count == 0) continue;
-                byte[] before = BfresFile.Write(file);
+                byte[] before;
+                try
+                {
+                    before = BfresFile.Write(file);
+                }
+                catch (BfresUnsupportedException)
+                {
+                    // A few MeshCodec models can't be written back into their mesh section; MeshSectionWriteTests counts them.
+                    continue;
+                }
                 foreach (string key in file.MaterialAnims.Keys.ToList())
                 {
                     file.MaterialAnims[key] = MaterialAnimYaml.FromYaml(MaterialAnimYaml.ToYaml(file.MaterialAnims[key]));
