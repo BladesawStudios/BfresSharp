@@ -241,6 +241,123 @@ public sealed class MaterialAnimYamlTests(ITestOutputHelper output)
         Assert.Contains("{frame: 0, texture: b}", MaterialAnimYaml.ToYaml(edited));
     }
 
+    // A pattern stored as Tears of the Kingdom stores them: 8-bit offsets from the middle index, the change from first to last as the delta.
+    private static MaterialAnim GamePattern() => new()
+    {
+        Name = "n",
+        TextureNames = ["a", "b", "c"],
+        TextureBinds = [-1, -1, -1],
+        Items = [new MaterialAnimItem
+        {
+            Name = "m",
+            TexturePatternCurveIndex = 0,
+            PatternAnimInfos = [new PatternAnimInfo { Name = "_a0", CurveIndex = 0 }],
+            Curves = [new AnimCurve
+            {
+                KeyType = AnimCurveKeyType.SByte,
+                CurveType = AnimCurveType.StepInt,
+                FrameType = AnimCurveFrameType.Byte,
+                EndFrame = 2,
+                Offset = BitConverter.Int32BitsToSingle(1),
+                Delta = BitConverter.Int32BitsToSingle(2),
+                Frames = [0, 1, 2],
+                Keys = [-1, 0, 1],
+            }],
+        }],
+    };
+
+    [Fact]
+    public void AGamePatternIsShownAsFramesAndTexturesAndStoredTheSameWay()
+    {
+        string yaml = MaterialAnimYaml.ToYaml(GamePattern());
+
+        Assert.Contains("keys:\n    - {frame: 0, texture: a}\n    - {frame: 1, texture: b}\n    - {frame: 2, texture: c}", yaml);
+        Assert.DoesNotContain("bias:", yaml);
+        AnimCurve back = MaterialAnimYaml.FromYaml(yaml).Items[0].Curves[0];
+        Assert.Equal([-1f, 0f, 1f], back.Keys);
+        Assert.Equal(1, BitConverter.SingleToInt32Bits(back.Offset));
+        Assert.Equal(2, BitConverter.SingleToInt32Bits(back.Delta));
+    }
+
+    [Fact]
+    public void AnEditedPatternIsStoredTheWayTheGameStoresOne()
+    {
+        string yaml = MaterialAnimYaml.ToYaml(GamePattern())
+            .Replace("    - {frame: 2, texture: c}", "    - {frame: 2, texture: c}\n    - {frame: 300, texture: a}");
+
+        AnimCurve curve = MaterialAnimYaml.FromYaml(yaml).Items[0].Curves[0];
+
+        Assert.Equal([0f, 1f, 2f, 300f], curve.Frames);
+        Assert.Equal(AnimCurveFrameType.Single, curve.FrameType);
+        Assert.Equal(AnimCurveKeyType.SByte, curve.KeyType);
+        Assert.Equal(300f, curve.EndFrame);
+        Assert.Equal([-1f, 0f, 1f, -1f], curve.Keys);
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(curve.Delta));
+        Assert.Contains("{frame: 300, texture: a}", MaterialAnimYaml.ToYaml(MaterialAnimYaml.FromYaml(yaml)));
+    }
+
+    [Fact]
+    public void ATextureAPatternNamesIsAddedToTheListIfItIsNotThere()
+    {
+        string yaml = MaterialAnimYaml.ToYaml(GamePattern()).Replace("{frame: 1, texture: b}", "{frame: 1, texture: d}");
+
+        MaterialAnim edited = MaterialAnimYaml.FromYaml(yaml);
+
+        Assert.Equal(["a", "b", "c", "d"], edited.TextureNames);
+        Assert.Equal([-1L, -1L, -1L, -1L], edited.TextureBinds);
+        Assert.Contains("{frame: 1, texture: d}", MaterialAnimYaml.ToYaml(edited));
+    }
+
+    [Fact]
+    public void ALoopingPatternKeepsItsWrapModeInTheShortForm()
+    {
+        MaterialAnim anim = GamePattern();
+        anim.Items[0].Curves[0].PostWrap = WrapMode.Repeat;
+
+        string yaml = MaterialAnimYaml.ToYaml(anim);
+
+        Assert.Contains("postWrap: Repeat\n    keys:", yaml);
+        Assert.Equal(WrapMode.Repeat, MaterialAnimYaml.FromYaml(yaml).Items[0].Curves[0].PostWrap);
+    }
+
+    [Fact]
+    public void APatternWithKeysOutOfOrderIsRejected()
+    {
+        string yaml = MaterialAnimYaml.ToYaml(GamePattern()).Replace("{frame: 2, texture: c}", "{frame: 1, texture: c}");
+
+        Assert.Throws<BfresFormatException>(() => MaterialAnimYaml.FromYaml(yaml));
+    }
+
+    [CorpusFact]
+    public void EveryPatternCurveOfTheCorpusIsShownAsKeys()
+    {
+        int curves = 0, shortForms = 0;
+        foreach (string folder in GameFiles.Folders)
+        {
+            foreach ((string _, byte[] data) in GameFiles.BfresFiles(folder))
+            {
+                ResFile file;
+                try
+                {
+                    file = BfresFile.Read(data);
+                }
+                catch (BfresFormatException)
+                {
+                    continue;
+                }
+
+                foreach (MaterialAnim anim in file.MaterialAnims.Values)
+                {
+                    curves += anim.Items.Sum(item => item.PatternAnimInfos.Count(info => info.CurveIndex >= 0));
+                    shortForms += MaterialAnimYaml.ToYaml(anim).Split('\n').Count(line => line == "    keys:");
+                }
+            }
+        }
+
+        output.WriteLine($"{shortForms} of {curves} pattern curves shown as keys");
+        Assert.Equal(curves, shortForms);
+    }
+
     [Fact]
     public void AHashedParameterShowsItsNameAndIsStoredAsTheHashAgain()
     {

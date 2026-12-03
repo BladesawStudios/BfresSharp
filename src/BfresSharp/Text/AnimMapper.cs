@@ -48,6 +48,14 @@ internal static class AnimMapper
 
     public static MaterialAnim FromDocument(AnimDocument document, NameTable names)
     {
+        // A texture a pattern names that the list doesn't have yet is added to the end of it, unbound like the rest.
+        List<string> textures = [.. document.Textures];
+        foreach (string texture in TexturesNamed(document))
+        {
+            if (!textures.Contains(texture)) textures.Add(texture);
+        }
+
+        long[] binds = document.TextureBinds ?? [.. document.Textures.Select(_ => -1L)];
         var anim = new MaterialAnim
         {
             Name = document.Name,
@@ -57,13 +65,13 @@ internal static class AnimMapper
             Pad = document.Pad ?? 0,
             BakedSize = document.BakedSize ?? 0,
             BindIndices = document.BindIndices,
-            TextureNames = document.Textures,
-            TextureBinds = document.TextureBinds ?? [.. document.Textures.Select(_ => -1L)],
+            TextureNames = textures,
+            TextureBinds = [.. binds, .. Enumerable.Repeat(-1L, textures.Count - document.Textures.Count)],
         };
         int curveStart = 0, constantStart = 0;
         foreach (MaterialDocument material in document.Materials)
         {
-            MaterialAnimItem item = FromDocument(material, document.Textures, curveStart, constantStart, names);
+            MaterialAnimItem item = FromDocument(material, textures, curveStart, constantStart, names);
             anim.Items.Add(item);
             curveStart += item.Curves.Count;
             constantStart += item.Constants.Count;
@@ -71,6 +79,19 @@ internal static class AnimMapper
 
         foreach (UserDataDocument entry in document.UserData ?? []) anim.UserData.Add(entry.Name, RawAnimMapper.FromUserDocument(entry));
         return anim;
+    }
+
+    private static IEnumerable<string> TexturesNamed(AnimDocument document)
+    {
+        foreach (PatternDocument pattern in document.Materials.SelectMany(material => material.Patterns ?? []))
+        {
+            if (pattern.Texture is { } texture) yield return texture;
+            if (pattern.Constant?.Texture is { } constant) yield return constant;
+            foreach (KeyDocument key in (pattern.Keys ?? []).Concat(pattern.Curve?.Keys ?? []))
+            {
+                if (key.Texture is { } keyed) yield return keyed;
+            }
+        }
     }
 
     private static MaterialDocument ToDocument(MaterialAnimItem item, List<string> textures, int curveStart, int constantStart, NameTable names)
@@ -136,6 +157,7 @@ internal static class AnimMapper
                 pattern.Constant = null;
             }
 
+            PatternShortForm.Compact(pattern, textures);
             patterns.Add(pattern);
         }
 
@@ -198,7 +220,8 @@ internal static class AnimMapper
         int patternCurveStart = item.Curves.Count;
         foreach (PatternDocument shortForm in document.Patterns ?? [])
         {
-            PatternDocument pattern = shortForm.Texture is null ? shortForm : new PatternDocument { Name = shortForm.Name, SubBind = shortForm.SubBind, Constant = new ConstantDocument { Texture = shortForm.Texture } };
+            PatternDocument expanded = PatternShortForm.Expand(shortForm, textures);
+            PatternDocument pattern = expanded.Texture is null ? expanded : new PatternDocument { Name = expanded.Name, SubBind = expanded.SubBind, Constant = new ConstantDocument { Texture = expanded.Texture } };
             short curveIndex = pattern.CurveIndex ?? (pattern.Curve is null ? (short)-1 : (short)item.Curves.Count);
             ushort beginConstant = pattern.BeginConstant ?? (pattern.Constant is null || pattern.Curve is not null ? None : (ushort)item.Constants.Count);
             item.PatternAnimInfos.Add(new PatternAnimInfo
@@ -255,7 +278,7 @@ internal static class AnimMapper
     private static ConstantDocument ToDocument(AnimConstant constant, List<string>? textures)
     {
         var document = new ConstantDocument { Offset = constant.AnimDataOffset == 0 ? null : constant.AnimDataOffset };
-        if (textures is not null && constant.AsInt32 >= 0 && constant.AsInt32 < textures.Count) document.Texture = textures[constant.AsInt32];
+        if (Named(constant.AsInt32, textures)) document.Texture = textures![constant.AsInt32];
         else if (textures is null && IsPlainFloat(constant.Value)) document.Value = constant.AsSingle;
         else document.Raw = constant.AsInt32;
         return document;
@@ -282,7 +305,11 @@ internal static class AnimMapper
         return float.IsFinite(value) && magnitude >= 1e-6f && magnitude <= 1e9f;
     }
 
-    private static int TextureIndex(string name, List<string>? textures)
+    // An index is shown by its texture's name when the name leads back to it; a name listed twice only finds the first.
+    private static bool Named(int index, List<string>? textures)
+        => textures is not null && index >= 0 && index < textures.Count && textures.IndexOf(textures[index]) == index;
+
+    internal static int TextureIndex(string name, List<string>? textures)
     {
         int index = textures?.IndexOf(name) ?? -1;
         if (index >= 0) return index;
@@ -418,6 +445,21 @@ internal static class AnimMapper
                 return keys;
             }
 
+            // Narrow keys of an uncompressed step curve are signed offsets from its bias, whose bits hold an integer.
+            if (curve.CurveType == AnimCurveType.StepInt)
+            {
+                if (curve.Keys.Length != count) return null;
+                int bias = BitConverter.SingleToInt32Bits(curve.Offset);
+                for (int index = 0; index < count; index++)
+                {
+                    float stored = curve.Keys[index];
+                    if (stored != MathF.Round(stored)) return null;
+                    SetInt(keys[index], (int)stored + bias, textures);
+                }
+
+                return keys;
+            }
+
             int perKey = curve.ElementsPerKey;
             if (curve.CurveType is AnimCurveType.BakedFloat or AnimCurveType.BakedInt or AnimCurveType.BakedBool or AnimCurveType.StepInt or AnimCurveType.StepBool || curve.Keys.Length != count * perKey) return null;
             for (int index = 0; index < count; index++)
@@ -492,7 +534,7 @@ internal static class AnimMapper
 
         private static void SetInt(KeyDocument key, int value, List<string>? textures)
         {
-            if (textures is not null && value >= 0 && value < textures.Count) key.Texture = textures[value];
+            if (Named(value, textures)) key.Texture = textures![value];
             else key.Int = value;
         }
 
@@ -515,6 +557,19 @@ internal static class AnimMapper
             if (curve.CurveType == AnimCurveType.StepInt && curve.KeyType == AnimCurveKeyType.Single)
             {
                 curve.IntKeys = [.. keys.Select((key, index) => IntOf(key, index, textures))];
+                return;
+            }
+
+            if (curve.CurveType == AnimCurveType.StepInt)
+            {
+                int bias = BitConverter.SingleToInt32Bits(curve.Offset);
+                (int low, int high) = curve.KeyType == AnimCurveKeyType.SByte ? (sbyte.MinValue, sbyte.MaxValue) : (short.MinValue, short.MaxValue);
+                curve.Keys = [.. keys.Select((key, index) =>
+                {
+                    long stored = (long)IntOf(key, index, textures) - bias;
+                    return stored >= low && stored <= high ? (float)stored
+                        : throw new BfresFormatException($"Key {index} is {stored} from the curve's bias, more than its {curve.KeyType} keys hold");
+                })];
                 return;
             }
 

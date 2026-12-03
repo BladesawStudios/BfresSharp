@@ -92,6 +92,14 @@ public sealed class PatternDocument
     // A pattern fixed to one texture.
     public string? Texture { get; set; }
 
+    // A pattern that switches texture at each key's frame, stored the way the game stores them (see PatternShortForm),
+    // and what it does before its first key and after its last.
+    public string? PreWrap { get; set; }
+
+    public string? PostWrap { get; set; }
+
+    public List<KeyDocument>? Keys { get; set; }
+
     public CurveDocument? Curve { get; set; }
 
     public ConstantDocument? Constant { get; set; }

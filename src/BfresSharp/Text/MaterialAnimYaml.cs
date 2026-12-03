@@ -20,12 +20,15 @@ namespace BfresSharp.Text;
 /// </remarks>
 public static class MaterialAnimYaml
 {
-    private const string Header = """
+    /// <summary>The comment the readable form starts with, saying what its fields mean.</summary>
+    public const string Help = """
         # Material animation. Each material lists the parameters and texture patterns it animates.
         #   value / values:  a parameter held at a fixed number, or at several (a colour is red, green, blue, alpha, each 0 to 1).
         #                    The "# #RRGGBB" after it shows the colour; it is only a comment. You can also write color: "#RRGGBB" (alpha 1) or "#RRGGBBAA".
         #   animation:       the same parameter changing over time. Each key is a frame and one value per column of `offsets`.
-        #   texture:         one of the names in `textures`.
+        #   texture:         a pattern fixed to one texture.
+        #   keys:            a pattern that switches texture at each key's frame. A texture not yet in `textures` is added to it.
+        #                    Where `textures` lists a name twice, a key may give `int:`, its place in the list counting from 0.
         #   curves/constants: the long form, for what does not fit the above (`raw` is a plain integer; linear keys hold `delta`,
         #                    cubic keys `c1`-`c3`).
         #   8 and 16-bit curves (`keyType`) store `scale` and `bias`; edited values are rounded to the nearest step they allow.
@@ -60,7 +63,7 @@ public static class MaterialAnimYaml
         var table = new NameTable(names);
         try
         {
-            string yaml = Header + Serializer.Serialize(AnimMapper.ToDocument(anim, table));
+            string yaml = Help + Serializer.Serialize(AnimMapper.ToDocument(anim, table));
             if (ToRawYaml(ReadReadable(yaml, table)) == ToRawYaml(anim)) return WithSwatches(yaml);
         }
         catch (BfresFormatException)
