@@ -12,7 +12,9 @@ namespace BfresSharp.Switch.IO;
 /// Lays the file out in the order the game's tools do: the header, the arrays of section headers, the dictionaries,
 /// what each section points to, the name pool, the buffer data, the memory pool and the relocation table last. Pointer
 /// fields are recorded as they are written, so the relocation table and every size and offset in the header come from
-/// the layout itself.
+/// the layout itself. A file with <see cref="ResFile.MeshSectionFlag"/> is written as the body of a MeshCodec package:
+/// without buffer data or memory pool, its buffers pointing into the mesh section the package carries, which is
+/// refused when its geometry is no longer the data that section holds.
 /// </remarks>
 public static class SwitchFileWriter
 {
@@ -30,7 +32,8 @@ public static class SwitchFileWriter
         if (file.ExternalStringHashes.Count > 0) throw new Errors.BfresUnsupportedException("Writing a file of external string hashes is not supported");
         var writer = new SwitchWriter(SwitchProfile.For(file.Version));
         var layout = new SwitchBufferLayout(file);
-        RootSlots root = WriteHeader(writer, file, layout);
+        SwitchBufferLayout stored = StoredLayout(file, layout);
+        RootSlots root = WriteHeader(writer, file, stored);
 
         if (file.Models.Count > 0) writer.Resolve(root.Models);
         var models = file.Models.Values.Select(model => ModelCodec.WriteHeader(writer, model)).ToList();
@@ -42,7 +45,7 @@ public static class SwitchFileWriter
         var visibility = file.VisibilityAnims.Values.Select(anim => VisibilityAnimCodec.WriteHeader(writer, anim)).ToList();
         if (file.ShapeAnims.Count > 0) writer.Resolve(root.ShapeAnims);
         var shapes = file.ShapeAnims.Values.Select(anim => ShapeAnimCodec.WriteHeader(writer, anim)).ToList();
-        int bufferData = WriteBufferInfo(writer, root, layout, file, models);
+        int bufferData = WriteBufferInfo(writer, root, stored, file, models);
         if (file.ExternalFiles.Count > 0) writer.Align(8).Resolve(root.ExternalFiles);
         int[] externalSlots = ExternalFileCodec.WriteEntries(writer, file.ExternalFiles);
         WriteDictionary(writer, root.ModelDict, file.Models);
@@ -58,7 +61,19 @@ public static class SwitchFileWriter
         for (int index = 0; index < material.Count; index++) MaterialAnimCodec.WriteBody(writer, file.MaterialAnims.Values[index], material[index]);
 
         int poolStart = WriteStringPool(writer, file, root);
-        return Finish(writer, file, root, layout, bufferData, externalSlots);
+        return Finish(writer, file, root, stored, bufferData, externalSlots);
+    }
+
+    // The buffer data the file itself holds. A file whose buffers are in a MeshCodec mesh section holds none: its meshes
+    // and vertex buffers keep the offsets of the full layout, and its memory pool pointers stay empty, as the game's are.
+    private static SwitchBufferLayout StoredLayout(ResFile file, SwitchBufferLayout layout)
+    {
+        if ((file.ExternalFlags & ResFile.MeshSectionFlag) == 0 || layout.IsEmpty) return layout;
+        if (layout.HasClusters) throw new Errors.BfresUnsupportedException("Writing cluster data into a MeshCodec mesh section is not supported");
+        // TODO: Meshes that share index data, as a few system models' do, get a copy each here; placing them as read would let those write too.
+        if (!layout.MatchesSource())
+            throw new Errors.BfresUnsupportedException("The geometry is no longer laid out as in the MeshCodec mesh section it was read from, so it can't stay there; clear ResFile.MeshSectionFlag to write it into the file");
+        return SwitchBufferLayout.Empty(file.Platform);
     }
 
     private static RootSlots WriteHeader(SwitchWriter writer, ResFile file, SwitchBufferLayout layout)

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using BfresSharp.Container;
 using BfresSharp.Model;
 using BfresSharp.Model.Geometry;
@@ -8,6 +9,8 @@ namespace BfresSharp.Switch.Models;
 /// <remarks>
 /// Index data of every mesh comes first, then the cluster blocks of shapes that have them, each padded to 8 bytes (256 in Switch 2 files), then the streams of every vertex buffer, each aligned
 /// to the buffer's GPU alignment. Offsets are relative to the start of the section, which is page aligned in the file.
+/// The same layout gives the offsets of a MeshCodec model, whose mesh section holds the data in this order, and
+/// <see cref="MatchesSource"/> says whether data read from such a section is still where the layout puts it.
 /// </remarks>
 public sealed class SwitchBufferLayout
 {
@@ -53,6 +56,9 @@ public sealed class SwitchBufferLayout
         Models = file.Models;
     }
 
+    // A layout that places nothing, for a file whose buffer data is stored elsewhere.
+    public static SwitchBufferLayout Empty(BfresPlatform platform) => new(new ResFile { Platform = platform });
+
     public ResDict<ResModel> Models { get; }
 
     public long IndexSize { get; }
@@ -76,15 +82,38 @@ public sealed class SwitchBufferLayout
     // The index data and then the streams, as they are laid out in the section.
     public void BuildInto(Span<byte> bytes)
     {
-        foreach ((Mesh mesh, uint offset) in _faces) mesh.IndexData.Span.CopyTo(bytes[(int)offset..]);
-        foreach ((ClusterMesh cluster, uint offset) in _clusters) cluster.Data.CopyTo(bytes[(int)offset..]);
+        foreach ((ReadOnlyMemory<byte> data, long offset) in Placements()) data.Span.CopyTo(bytes[(int)offset..]);
+    }
+
+    // Whether every index and vertex stream is still a slice of one source buffer, at the offset this layout gives it.
+    // A file whose buffers stay in a MeshCodec mesh section needs this, since the section keeps the data as it was read.
+    public bool MatchesSource()
+    {
+        byte[]? source = null;
+        long start = 0;
+        foreach ((ReadOnlyMemory<byte> data, long offset) in Placements())
+        {
+            if (data.IsEmpty) continue;
+            if (!MemoryMarshal.TryGetArray(data, out ArraySegment<byte> slice) || slice.Array is null) return false;
+            if (source is null) (source, start) = (slice.Array, slice.Offset - offset);
+            else if (!ReferenceEquals(slice.Array, source) || slice.Offset - offset != start) return false;
+        }
+
+        return true;
+    }
+
+    // Each piece of data and where it goes: index data, cluster blocks, then each stream of each vertex buffer.
+    private IEnumerable<(ReadOnlyMemory<byte> Data, long Offset)> Placements()
+    {
+        foreach ((Mesh mesh, uint offset) in _faces) yield return (mesh.IndexData, offset);
+        foreach ((ClusterMesh cluster, uint offset) in _clusters) yield return (cluster.Data, offset);
         foreach (VertexBuffer buffer in Models.Values.SelectMany(model => model.VertexBuffers).Where(buffer => !buffer.IsBlank))
         {
             long position = _streams[buffer];
             foreach (VertexStream stream in buffer.Streams)
             {
                 position = Align(position, buffer.GpuBufferAlignment);
-                stream.Data.Span.CopyTo(bytes[(int)position..]);
+                yield return (stream.Data, position);
                 position += stream.Data.Length;
             }
         }

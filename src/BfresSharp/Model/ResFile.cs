@@ -46,6 +46,10 @@ public sealed class ResFile
     // The flag in ExternalFlags of a file whose external entries are 64-bit name hashes, not embedded files.
     public const byte ExternalStringsFlag = 4;
 
+    // The flag in ExternalFlags of a file whose index and vertex data sit in a MeshCodec mesh section after it, as in
+    // Tears of the Kingdom's .bfres.mc models; such a file is written without its buffer data.
+    public const byte MeshSectionFlag = 8;
+
     // Switch 2 keeps the strings its other files leave out as hashes (ExternalBinaryString.bfres): each entry is a
     // name and the 64-bit hash that other files use in its place. Such a file has no ExternalFiles.
     public ResDict<ulong> ExternalStringHashes { get; set; } = new();
