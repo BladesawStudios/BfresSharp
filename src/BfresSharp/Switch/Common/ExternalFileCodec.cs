@@ -5,8 +5,10 @@ namespace BfresSharp.Switch.Common;
 
 /// <summary>Reads and writes the embedded files of a Switch archive.</summary>
 /// <remarks>
-/// An entry is a pointer to the data and its length. The data of every file is placed after the memory pool, each
-/// aligned to the archive's page size, or to 512 bytes when it is too short to hold a header.
+/// An entry is a pointer to the data and its length. The data of every file is placed after the memory pool. From
+/// version 9 each is aligned to the archive's page size. Before, each is aligned as its own binary header asks, or to
+/// 256 bytes when it has none, and is padded to that alignment too before the next one starts. Data too short to hold a
+/// header always gets 256 bytes.
 /// </remarks>
 public static class ExternalFileCodec
 {
@@ -36,22 +38,34 @@ public static class ExternalFileCodec
     }
 
     // The alignment the relocation table gets after the data: a page, or less after a file too short to hold a header.
-    public static int TailAlignment(ResDict<ExternalFile> files, int pageSize)
+    public static int TailAlignment(SwitchWriter writer, ResDict<ExternalFile> files, int pageSize)
     {
         ExternalFile? last = files.Values.LastOrDefault(file => file.Data.Length > 0);
         if (last is null) return 8;
-        return last.Data.Length <= SmallFileLength ? SmallFileAlignment : pageSize;
+        return Alignment(writer, last.Data.Span, pageSize);
+    }
+
+    // Nintendo's binary headers hold a byte order mark at 0xC and the alignment as a power of two after it.
+    private static int Alignment(SwitchWriter writer, ReadOnlySpan<byte> data, int pageSize)
+    {
+        if (data.Length <= SmallFileLength) return SmallFileAlignment;
+        if (writer.Profile.Modern) return pageSize;
+        if (data.Length > 0x10 && data[0xC] == 0xFF && data[0xD] == 0xFE && data[0xE] is >= 3 and <= 12) return 1 << data[0xE];
+        return SmallFileAlignment;
     }
 
     // Places each file's data at the end of the archive; returns where the first file starts.
     public static long WriteData(SwitchWriter writer, ResDict<ExternalFile> files, int[] slots, int pageSize)
     {
         long start = 0;
+        int previous = 1;
         for (int index = 0; index < files.Count; index++)
         {
             ReadOnlyMemory<byte> data = files.Values[index].Data;
             if (data.Length == 0) continue;
-            writer.Align(data.Length <= SmallFileLength ? SmallFileAlignment : pageSize);
+            int alignment = Alignment(writer, data.Span, pageSize);
+            writer.Align(previous).Align(alignment);
+            previous = alignment;
             if (start == 0) start = writer.Position;
             writer.Resolve(slots[index]);
             writer.Out.Bytes(data.Span);

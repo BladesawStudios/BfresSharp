@@ -73,7 +73,7 @@ public static class TextureCodec
         writer.Block(texture.Data, new Layout(alignment, DataRank, texture.DataPosition));
         writer.Block(texture.MipData, new Layout(alignment, DataRank, texture.MipDataPosition));
         UserDataCodec.WriteDict(writer, texture.UserData);
-        writer.PlaceAll(texture.UserData);
         o.U16((ushort)texture.UserData.Count).Zeros(2);
+        writer.PlaceAll(texture.UserData);
     }
 }

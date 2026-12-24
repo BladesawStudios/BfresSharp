@@ -49,7 +49,7 @@ public static class WiiUFileReader
         file.VisibilityAnims = reader.ReadDict(DictBase + 0x1C, at => VisibilityAnimCodec.Read(reader, at));
         file.MatVisibilityAnims = reader.ReadDict(DictBase + 0x20, at => VisibilityAnimCodec.Read(reader, at));
         RequireEmpty(reader, DictBase + 0x24, "shape animations");
-        RequireEmpty(reader, DictBase + 0x28, "scene animations");
+        file.SceneAnims = reader.ReadDict(DictBase + 0x28, at => SceneAnimCodec.Read(reader, at));
         return file;
     }
 
