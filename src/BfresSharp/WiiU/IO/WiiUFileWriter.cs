@@ -38,12 +38,13 @@ public static class WiiUFileWriter
         writer.Dict(file.TexPatternAnims, (anim, _) => MaterialAnimCodec.WritePattern(writer, anim));
         writer.Dict(file.VisibilityAnims, (anim, _) => VisibilityAnimCodec.Write(writer, anim));
         writer.Dict(file.MatVisibilityAnims, (anim, _) => VisibilityAnimCodec.Write(writer, anim));
-        o.Zeros(4 * 2);
+        o.Zeros(4);
+        writer.Dict(file.SceneAnims, (anim, _) => SceneAnimCodec.Write(writer, anim));
         writer.Dict(file.ExternalFiles, (external, _) => ExternalFileCodec.Write(writer, external));
         WriteCounts(o, file);
         o.U32(0);
         writer.PlaceValues(file.ExternalFiles);
-        writer.Place(file.Models, file.Textures, file.SkeletalAnims, file.TexPatternAnims, file.ShaderParamAnims, file.ColorAnims, file.TexSrtAnims, file.VisibilityAnims, file.MatVisibilityAnims, file.ExternalFiles);
+        writer.Place(file.Models, file.Textures, file.SkeletalAnims, file.TexPatternAnims, file.ShaderParamAnims, file.ColorAnims, file.TexSrtAnims, file.VisibilityAnims, file.MatVisibilityAnims, file.SceneAnims, file.ExternalFiles);
         writer.PlaceValues(file.Models);
         writer.PlaceValues(file.Textures);
         writer.PlaceValues(file.SkeletalAnims);
@@ -53,6 +54,7 @@ public static class WiiUFileWriter
         writer.PlaceValues(file.TexSrtAnims);
         writer.PlaceValues(file.VisibilityAnims);
         writer.PlaceValues(file.MatVisibilityAnims);
+        writer.PlaceValues(file.SceneAnims);
         writer.Finish();
         o.SetU32(FileSizeAt, (uint)o.Length);
         o.SetU32(PoolSizeAt, (uint)writer.Pool.Size);
@@ -65,6 +67,6 @@ public static class WiiUFileWriter
         o.U16((ushort)file.Models.Count).U16((ushort)file.Textures.Count).U16((ushort)file.SkeletalAnims.Count)
             .U16((ushort)file.ShaderParamAnims.Count).U16((ushort)file.ColorAnims.Count).U16((ushort)file.TexSrtAnims.Count)
             .U16((ushort)file.TexPatternAnims.Count).U16((ushort)file.VisibilityAnims.Count).U16((ushort)file.MatVisibilityAnims.Count)
-            .U16((ushort)file.ShapeAnims.Count).U16(0).U16((ushort)file.ExternalFiles.Count);
+            .U16((ushort)file.ShapeAnims.Count).U16((ushort)file.SceneAnims.Count).U16((ushort)file.ExternalFiles.Count);
     }
 }

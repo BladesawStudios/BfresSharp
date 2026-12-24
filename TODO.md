@@ -2,9 +2,7 @@
 
 ## Animations
 
-- Scene animations (camera, light, fog and the scene animation that holds them).
-  - Switch: the old BfresLibrary has full parsers (`Switch/SceneAnim/*Parser.cs`) and a text converter (`TextConvert/SceneAnimConvert.cs`), so these are needed for parity. Replace the `RequireEmpty` in `SwitchFileReader` and write the root scene count.
-  - Wii U: the old library only reads the dictionary and count, never the camera, light or fog data. Do this only once a corpus file turns up to check it against. Replace the `RequireEmpty` in `WiiUFileReader` (offset 0x48).
+- Light and fog animations inside a scene, and scene animations from Switch version 9 (the old BfresLibrary has parsers). Camera animations are done; a file with the others is refused.
 - Wii U shape animations (FSHA). The BotW sample has none, so they cannot be verified yet. Replace the `RequireEmpty` in `WiiUFileReader` (offset 0x44).
 
 ## Switch 2 MeshCodec packages

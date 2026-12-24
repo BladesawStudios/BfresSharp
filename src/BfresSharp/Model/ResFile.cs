@@ -70,6 +70,8 @@ public sealed class ResFile
 
     public ResDict<ShapeAnim> ShapeAnims { get; set; } = new();
 
+    public ResDict<SceneAnim> SceneAnims { get; set; } = new();
+
     // Wii U files hold their textures and keep each kind of material animation, and the visibility animations of
     // materials, in a dictionary of their own.
     public ResDict<Texture.Texture> Textures { get; set; } = new();

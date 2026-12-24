@@ -40,10 +40,14 @@ public static class ShaderAssignCodec
     // The three value arrays come first and then the three dictionaries.
     public static void WriteBody(SwitchWriter writer, ShaderAssign assign, Slots slots)
     {
-        WriteValues(writer, assign.AttribAssigns, slots.Attribs, resolved: false);
+        // Before version 9 all three arrays are pointed at even when they are empty.
+        bool always = !writer.Profile.Modern;
+        if (always) writer.Align(8).Resolve(slots.Attribs);
+        WriteValues(writer, assign.AttribAssigns, slots.Attribs, resolved: always);
         writer.Align(8).Resolve(slots.Samplers);
         WriteValues(writer, assign.SamplerAssigns, slots.Samplers, resolved: true);
-        WriteValues(writer, assign.ShaderOptions, slots.Options, resolved: false);
+        if (always) writer.Align(8).Resolve(slots.Options);
+        WriteValues(writer, assign.ShaderOptions, slots.Options, resolved: always);
         WriteDictionary(writer, assign.AttribAssigns, slots.AttribDict);
         WriteDictionary(writer, assign.SamplerAssigns, slots.SamplerDict);
         WriteDictionary(writer, assign.ShaderOptions, slots.OptionDict);
@@ -54,7 +58,7 @@ public static class ShaderAssignCodec
         return reader.ReadDict(dictAt, arrayAt, 8, offset => reader.String(offset) ?? "");
     }
 
-    // The sampler array is pointed at even when empty, so its caller resolves it first.
+    // An array that is pointed at even when empty is resolved by the caller first.
     private static void WriteValues(SwitchWriter writer, ResDict<string> values, int arraySlot, bool resolved)
     {
         if (values.Count == 0) return;

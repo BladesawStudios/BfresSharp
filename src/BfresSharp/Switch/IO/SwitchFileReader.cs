@@ -67,15 +67,9 @@ public static class SwitchFileReader
         file.MaterialAnims = reader.ReadDict(layout.MaterialAnims + 8, layout.MaterialAnims, MaterialAnimCodec.Size(profile), at => MaterialAnimCodec.Read(reader, at));
         file.VisibilityAnims = reader.ReadDict(layout.BoneVisibilityAnims + 8, layout.BoneVisibilityAnims, VisibilityAnimCodec.Size(profile), at => VisibilityAnimCodec.Read(reader, at));
         file.ShapeAnims = reader.ReadDict(layout.ShapeAnims + 8, layout.ShapeAnims, ShapeAnimCodec.Size(profile), at => ShapeAnimCodec.Read(reader, at));
-        RequireEmpty(reader, layout.SceneAnims, view.U16(counts + 8), "scene animations");
+        file.SceneAnims = reader.ReadDict(layout.SceneAnims + 8, layout.SceneAnims, SceneAnimCodec.Size, at => SceneAnimCodec.Read(reader, at));
         if ((file.ExternalFlags & ResFile.ExternalStringsFlag) != 0) file.ExternalStringHashes = reader.ReadDict(layout.ExternalFiles + 8, layout.ExternalFiles, sizeof(ulong), at => view.U64(at));
         else file.ExternalFiles = reader.ReadDict(layout.ExternalFiles + 8, layout.ExternalFiles, ExternalFileCodec.Size, at => ExternalFileCodec.Read(reader, at));
         return file;
-    }
-
-    // TODO: Remove as each section's codec is added; the check exists to refuse a file that would otherwise lose a section.
-    private static void RequireEmpty(SwitchReader reader, int pointerAt, int count, string what)
-    {
-        if (count != 0 || reader.Pointer(pointerAt) != 0) throw new BfresUnsupportedException($"Reading {what} is not supported yet", pointerAt);
     }
 }
