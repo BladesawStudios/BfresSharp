@@ -67,12 +67,12 @@ public static class ShaderCodec
     public static Sampler ReadSampler(WiiUReader reader, long at)
     {
         var view = reader.View;
-        return new Sampler { Registers = [view.U32(at), view.U32(at + 4), view.U32(at + 8)] };
+        return SamplerCodec.Read([view.U32(at), view.U32(at + 4), view.U32(at + 8)]);
     }
 
     public static void WriteSampler(WiiUWriter writer, Sampler sampler, string name, int index)
     {
-        uint[] registers = sampler.Registers.Length == 3 ? sampler.Registers : [0, 0, 0];
+        uint[] registers = SamplerCodec.Write(sampler);
         writer.Out.U32(registers[0]).U32(registers[1]).U32(registers[2]).U32(0);
         writer.Name(name);
         writer.Out.U8((byte)index).Zeros(3);
