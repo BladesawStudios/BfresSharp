@@ -129,7 +129,8 @@ public sealed class SwitchWriter(SwitchProfile profile)
         return placed;
     }
 
-    // The empty name comes first; names the file was read with keep their order; new names follow in ordinal order.
+    // The empty name comes first; names the file was read with keep their order; new names follow in the order
+    // the game's tools sort a pool in.
     private IEnumerable<KeyValuePair<string, List<long>>> InPoolOrder(IReadOnlyList<string> preferredOrder)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal) { "" };
@@ -140,8 +141,22 @@ public sealed class SwitchWriter(SwitchProfile profile)
         }
 
         string[] rest = [.. _strings.Keys.Where(text => !seen.Contains(text))];
-        Array.Sort(rest, StringComparer.Ordinal);
+        Array.Sort(rest, PoolOrder);
         foreach (string text in rest) yield return new(text, _strings[text]);
+    }
+
+    // Names compare from their last character backwards, each character from its lowest bit up, as the dictionaries'
+    // search trees test them; a name that ends another comes first.
+    private static int PoolOrder(string left, string right)
+    {
+        byte[] a = Encoding.UTF8.GetBytes(left), b = Encoding.UTF8.GetBytes(right);
+        for (int index = 1; index <= a.Length && index <= b.Length; index++)
+        {
+            int differing = a[^index] ^ b[^index];
+            if (differing != 0) return (a[^index] & (differing & -differing)) == 0 ? -1 : 1;
+        }
+
+        return a.Length.CompareTo(b.Length);
     }
 
     // The empty name is always in the pool, whether or not a pointer uses it.
