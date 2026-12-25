@@ -27,11 +27,11 @@ public static class SkeletalAnimCodec
         {
             Name = reader.String(fields) ?? "",
             Path = reader.String(fields + 8) ?? "",
+            HadBoundSkeleton = reader.Pointer(fields + 0x10) != 0,
             Flags = view.U32(modern ? at + 4 : at + 0x48),
             FrameCount = view.I32(counts),
             BakedSize = view.U32(counts + 8),
         };
-        if (reader.Pointer(fields + 0x10) != 0) throw new BfresUnsupportedException("A bound skeleton inside an animation is not supported yet", fields + 0x10);
 
         int boneCount = view.U16(counts + 12);
         long bindIndices = reader.Pointer(fields + 0x18);

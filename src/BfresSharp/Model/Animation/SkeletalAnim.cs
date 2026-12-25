@@ -16,6 +16,9 @@ public sealed class SkeletalAnim
 
     public string Path { get; set; } = "";
 
+    /// <summary>Whether the file held a copy of the skeleton the animation was bound to. Only modding tools write one; the games bind when they load, so it is not kept.</summary>
+    public bool HadBoundSkeleton { get; internal set; }
+
     public uint Flags { get; set; }
 
     public SkeletalAnimFlags FlagsAnimSettings

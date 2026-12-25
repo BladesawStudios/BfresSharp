@@ -20,12 +20,12 @@ public static class SkeletalAnimCodec
     {
         if (!reader.AtLeast(MinVersion)) throw new BfresUnsupportedException("Skeletal animations before version 3.4 are not supported yet", at);
         var view = reader.View;
-        if (reader.Offset(at + 0x24) != 0) throw new BfresUnsupportedException("A bound skeleton inside an animation is not supported yet", at + 0x24);
         int boneCount = view.U16(at + 0x14);
         var anim = new SkeletalAnim
         {
             Name = reader.String(at + 4) ?? "",
             Path = reader.String(at + 8) ?? "",
+            HadBoundSkeleton = reader.Offset(at + 0x24) != 0,
             Flags = view.U32(at + 0xC),
             FrameCount = view.I32(at + 0x10),
             BakedSize = view.U32(at + 0x1C),

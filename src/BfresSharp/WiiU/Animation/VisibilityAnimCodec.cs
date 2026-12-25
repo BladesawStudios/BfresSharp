@@ -19,13 +19,13 @@ public static class VisibilityAnimCodec
     public static VisibilityAnim Read(WiiUReader reader, long at)
     {
         if (!reader.AtLeast(MinVersion)) throw new BfresUnsupportedException("Visibility animations before version 3.4 are not supported yet", at);
-        if (reader.Offset(at + 0x1C) != 0) throw new BfresUnsupportedException("A bound model inside an animation is not supported yet", at + 0x1C);
         var view = reader.View;
         int count = view.U16(at + 0x14);
         var anim = new VisibilityAnim
         {
             Name = reader.String(at + 4) ?? "",
             Path = reader.String(at + 8) ?? "",
+            HadBoundModel = reader.Offset(at + 0x1C) != 0,
             Flags = view.U16(at + 0xC),
             FrameCount = view.I32(at + 0x10),
             BakedSize = view.U32(at + 0x18),
