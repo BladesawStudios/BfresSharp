@@ -80,7 +80,6 @@ public static class MaterialAnimCodec
     private static void CheckSupported(WiiUReader reader, long at)
     {
         if (!reader.AtLeast(MinVersion)) throw new BfresUnsupportedException("Material animations before version 3.4 are not supported yet", at);
-        if (reader.Offset(at + 0x24) != 0) throw new BfresUnsupportedException("A bound model inside an animation is not supported yet", at + 0x24);
     }
 
     private static MaterialAnim ReadCommon(WiiUReader reader, long at)
@@ -91,6 +90,7 @@ public static class MaterialAnimCodec
         {
             Name = reader.String(at + 4) ?? "",
             Path = reader.String(at + 8) ?? "",
+            HadBoundModel = reader.Offset(at + 0x24) != 0,
             Flags = (ushort)flags,
             Pad = (ushort)(flags >> 16),
             FrameCount = view.I32(at + 0x10),

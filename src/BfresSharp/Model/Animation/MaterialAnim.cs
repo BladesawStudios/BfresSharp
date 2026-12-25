@@ -12,6 +12,9 @@ public sealed class MaterialAnim
 
     public string Path { get; set; } = "";
 
+    /// <summary>Whether the file held a copy of the model the animation was bound to. Only modding tools write one; the games bind when they load, so it is not kept.</summary>
+    public bool HadBoundModel { get; internal set; }
+
     public ushort Flags { get; set; }
 
     public ushort Pad { get; set; }
